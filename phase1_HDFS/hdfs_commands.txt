@@ -1,0 +1,24 @@
+# Phase 1: Hadoop Startup & HDFS Ingestion Commands (Windows CMD)
+
+# 1. Start HDFS and YARN services (from C:\hadoop\sbin)
+cd C:\hadoop\sbin
+start-dfs.cmd
+start-yarn.cmd
+
+# 2. Verify running Hadoop daemons (NameNode & DataNode)
+jps
+
+# 3. Create structured HDFS directories
+hdfs dfs -mkdir -p /user/bda_project/raw
+hdfs dfs -mkdir -p /user/bda_project/processed
+hdfs dfs -mkdir -p /user/bda_project/output
+
+# 4. Upload raw CSV dataset to HDFS
+hdfs dfs -put "E:\311_Service_Requests_from_2010_to_Present.csv" /user/bda_project/raw/
+
+# 5. Verify file size and storage health (2 blocks: 128 MB + 96.55 MB, replication = 1, HEALTHY)
+hdfs dfs -ls -h /user/bda_project/raw/
+hdfs fsck /user/bda_project/raw/311_Service_Requests_from_2010_to_Present.csv -files -blocks -locations
+
+# 6. Count records and columns locally
+python -c "import csv; f=open(r'E:\311_Service_Requests_from_2010_to_Present.csv', encoding='utf-8', errors='replace'); r=csv.reader(f); h=next(r); n=sum(1 for _ in r); print('Rows:', n, 'Cols:', len(h))"
