@@ -33,7 +33,7 @@ New York City receives hundreds of thousands of non-emergency 311 service reques
     └── 02_cleaning_pyspark.ipynb   # Phase 2A: cleaning & feature engineering
 ```
 
-## 5. Phase 2A: Data Cleaning & Feature Engineering
+## 5. Phase 2: Data Cleaning & Feature Engineering
 
 **Notebook:** `notebooks/02_cleaning_pyspark.ipynb` (PySpark, local mode)
 
