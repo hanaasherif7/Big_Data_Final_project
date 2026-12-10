@@ -30,7 +30,8 @@ New York City receives hundreds of thousands of non-emergency 311 service reques
 │   ├── hdfs_commands.txt       # HDFS setup & ingestion commands
 │   └── (terminal screenshots)
 └── notebooks/
-    └── 02_cleaning_pyspark.ipynb   # Phase 2A: cleaning & feature engineering
+      └── 02_cleaning_pyspark.ipynb   # Phase 2A: cleaning & feature engineering
+      └── 04_ml_delay_prediction.ipynb # Phase 4: MLlib delay prediction
 ```
 
 ## 5. Phase 2: Data Cleaning & Feature Engineering
@@ -73,3 +74,11 @@ When running on the main Hadoop node, switch the path to HDFS:
 ```python
 df = spark.read.csv("hdfs://localhost:9000/user/bda_project/raw/311_Service_Requests_from_2010_to_Present.csv", header=True, inferSchema=True)
 ```
+## 7. Phase 4: Machine Learning (PySpark MLlib)
+
+**Notebook:** `notebooks/04_ml_delay_prediction.ipynb`
+
+- **Problem:** Binary classification predicting `is_delayed` (> 5.22 hours) at ticket creation time (answering Analytical Question 5).
+- **Cleaning & Leakage Prevention:** Dropped remaining nulls/`NaN`s (<0.35% of rows) and excluded post-outcome columns (`Closed Date`, `closing_time_hours`).
+- **Feature Engineering:** Backward-looking rolling workload congestion (`borough_vol_1h`, `borough_vol_3h`, `zip_vol_3h`), cyclical time encodings (`hour_sin/cos`, `month_sin/cos`), and 5-fold Out-of-Fold smoothed Target & Frequency Encoding for `Incident Zip`, `Descriptor`, and `Complaint Type`.
+- **Models & Evaluation:** Compared `LogisticRegression`, `RandomForestClassifier`, and `GBTClassifier` (`maxIter=80–100`, `stepSize=0.05`) using `ROC-AUC`, `PR-AUC`, `Class-1 F1`, `Recall`, `Balanced Accuracy`, validation-driven threshold tuning, and a temporal split check (Jan–Oct → Nov–Dec).
