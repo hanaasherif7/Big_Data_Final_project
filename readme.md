@@ -38,7 +38,7 @@ New York City receives hundreds of thousands of non-emergency 311 service reques
 
 **Notebook:** `notebooks/02_cleaning_pyspark.ipynb` (PySpark, local mode)
 
-**Result:** 364,558 rows × 53 columns → **361,180 rows × 16 columns**
+**Result:** 364,558 rows × 53 columns → **361,181 rows × 16 columns**
 
 | Step                 | Action                                                                                         |
 | :------------------- | :--------------------------------------------------------------------------------------------- |
