@@ -1,0 +1,207 @@
+# Phase 3A Windows CMD Commands
+
+This file records the reproducible Windows workflow for Hadoop Streaming. Run commands in **Command Prompt as Administrator**. The Hadoop user alias and local directories below reflect the Windows setup used for this project; adapt them on another machine.
+
+## 1. Prepare the Python Parquet reader and CSV input
+
+Check the installed Java, Hadoop, and Python versions:
+
+```cmd
+java -version
+hadoop version
+where python
+```
+
+PyArrow 26 did not import with the installed NumPy 1.26.4, so PyArrow 18.0.0 was pinned. This command installs the compatible version without changing NumPy:
+
+```cmd
+REM Install a PyArrow version compatible with the existing NumPy 1.26.4.
+python -m pip install --force-reinstall --no-deps pyarrow==18.0.0
+
+REM Confirm PyArrow can be imported.
+python -c "import pyarrow; print(pyarrow.__version__)"
+
+REM Convert the cleaned Parquet file to CSV for Hadoop Streaming.
+python -c "import pandas as pd; p=r'E:\Big_Data_project\nyc311_clean_spark.parquet'; d=pd.read_parquet(p); d.to_csv(r'E:\Big_Data_project\nyc311_clean.csv',index=False,encoding='utf-8'); print('Rows and columns:',d.shape); print('Columns:',d.columns.tolist())"
+
+REM Check missing and blank values only in the two fields used as the MapReduce key.
+python -c "import pandas as pd; d=pd.read_csv(r'E:\Big_Data_project\nyc311_clean.csv'); c=['Complaint Type','Borough']; print('Rows:',len(d)); print('Nulls:',d[c].isna().sum().to_dict()); print('Blanks:',d[c].fillna('').apply(lambda s:s.astype(str).str.strip().eq('').sum()).to_dict())"
+```
+
+The key-column check returned zero nulls and zero blank values, so no rows were removed for this analysis. Missing values in unrelated fields do not affect the `(Borough, Complaint Type)` count.
+
+## 2. Configure and start local Hadoop
+
+Before starting YARN, `C:` had less than 10% free space, so the NodeManager was unhealthy. YARN local and log directories were moved to `E:`. The NodeManager also needed `HADOOP_HOME` and `PATH` passed into task containers.
+
+Create the local directories:
+
+```cmd
+REM Put NodeManager temporary files on E:, which has sufficient free space.
+mkdir E:\hadoop_tmp\nm-local-dir
+REM Put NodeManager logs on E: as well.
+mkdir E:\hadoop_tmp\nm-log-dir
+```
+
+In `C:\hadoop\etc\hadoop\yarn-site.xml`, retain existing properties and add/update these values inside `<configuration>`:
+
+```xml
+<property>
+  <name>yarn.nodemanager.local-dirs</name>
+  <value>E:/hadoop_tmp/nm-local-dir</value>
+</property>
+<property>
+  <name>yarn.nodemanager.log-dirs</name>
+  <value>E:/hadoop_tmp/nm-log-dir</value>
+</property>
+<property>
+  <name>yarn.nodemanager.env-whitelist</name>
+  <value>JAVA_HOME,HADOOP_HOME,HADOOP_COMMON_HOME,HADOOP_HDFS_HOME,HADOOP_CONF_DIR,CLASSPATH_PREPEND_DISTCACHE,HADOOP_YARN_HOME,HADOOP_MAPRED_HOME,PATH</value>
+</property>
+```
+
+Start HDFS and YARN, then verify the daemons and node:
+
+```cmd
+REM Move to Hadoop's scripts directory.
+cd /d C:\hadoop\sbin
+REM Start HDFS storage services.
+start-dfs.cmd
+REM Start YARN resource-management services.
+start-yarn.cmd
+REM Use a Hadoop alias without spaces for Windows YARN task paths.
+set HADOOP_USER_NAME=Mariam
+REM Confirm Java Hadoop processes are running.
+jps
+REM Confirm the NodeManager is registered and healthy.
+yarn node -list -all
+```
+
+The expected node state is `RUNNING`; the observed daemons were NameNode, DataNode, ResourceManager, and NodeManager.
+
+## 3. Create HDFS folders and upload inputs
+
+`HADOOP_USER_NAME=Mariam` was used only when submitting YARN jobs because the Windows display username contains a space. HDFS input files and folders are owned by `Mariam Mohammad`, so unset the alias while creating folders and uploading files, then restore it before MapReduce submissions.
+
+```cmd
+REM Return to the HDFS owner identity for folder creation and upload.
+set HADOOP_USER_NAME=
+REM Create HDFS input, processed-data, and job-output directories if they are missing.
+hdfs dfs -mkdir -p /user/bda_project/raw
+hdfs dfs -mkdir -p /user/bda_project/processed
+hdfs dfs -mkdir -p /user/bda_project/output
+
+REM Upload the cleaned full dataset and the two sample datasets.
+hdfs dfs -put -f "E:\Big_Data_project\nyc311_clean.csv" /user/bda_project/processed/
+hdfs dfs -put -f "E:\Big_Data_project\nyc311_25pct.csv" /user/bda_project/processed/
+hdfs dfs -put -f "E:\Big_Data_project\nyc311_50pct.csv" /user/bda_project/processed/
+hdfs dfs -ls -h /user/bda_project/processed
+
+REM As the original HDFS owner, grant the no-space alias write access to staging and output.
+hdfs dfs -chmod 777 /tmp/hadoop-yarn/staging
+hdfs dfs -chmod 777 /user/bda_project/output
+
+REM Restore the no-space Hadoop username for YARN job submission.
+set HADOOP_USER_NAME=Mariam
+```
+
+Do not apply these permissions to a shared or secured cluster; use its administrator-approved ownership and ACL setup instead.
+
+## 4. Optional local pipeline check
+
+This checks the scripts locally before Hadoop. Windows `sort` orders mapper output by key, which is the order expected by the streaming combiner and reducer.
+
+```cmd
+REM Move to the repository root so the -files paths resolve correctly.
+cd /d E:\Big_Data_project
+REM Feed CSV through mapper, sort keys, combine partial counts, sort again, and reduce.
+python phase3a_mapreduce\mapper.py < nyc311_clean.csv | sort | python phase3a_mapreduce\combiner.py | sort | python phase3a_mapreduce\reducer.py > phase3a_mapreduce\local_result.tsv
+```
+
+The full-data local output contained 101 groups and summed to 361,181 requests.
+
+## 5. Run the full-data Hadoop Streaming job
+
+The comma-separated list passed to `-files` must be quoted in Windows CMD.
+
+```cmd
+REM Run Hadoop Streaming against the full cleaned CSV in HDFS.
+cd /d E:\Big_Data_project
+REM Use the no-space Hadoop identity for this YARN submission.
+set HADOOP_USER_NAME=Mariam
+hadoop jar C:\hadoop\share\hadoop\tools\lib\hadoop-streaming-3.3.6.jar -files "phase3a_mapreduce/mapper.py,phase3a_mapreduce/combiner.py,phase3a_mapreduce/reducer.py" -input /user/bda_project/processed/nyc311_clean.csv -output /user/bda_project/output/complaint_counts_run4 -mapper "python mapper.py" -combiner "python combiner.py" -reducer "python reducer.py"
+
+REM Download the reducer output to the project folder (use an absolute Windows path).
+hdfs dfs -get -f /user/bda_project/output/complaint_counts_run4/part-00000 "E:\Big_Data_project\phase3a_mapreduce\hadoop_result.tsv"
+```
+
+The full-data job completed successfully with 2 map tasks and 1 reduce task. It emitted 361,181 map records, combined them to 202 intermediate records, and wrote 101 result groups.
+
+## 6. Run the 25% sample and save its log and result
+
+Redirect both standard output and errors to preserve the terminal log.
+
+```cmd
+REM Run Hadoop Streaming on the 25% sample and save all console output in its log.
+cd /d E:\Big_Data_project
+set HADOOP_USER_NAME=Mariam
+hadoop jar C:\hadoop\share\hadoop\tools\lib\hadoop-streaming-3.3.6.jar -files "phase3a_mapreduce/mapper.py,phase3a_mapreduce/combiner.py,phase3a_mapreduce/reducer.py" -input /user/bda_project/processed/nyc311_25pct.csv -output /user/bda_project/output/complaint_counts_25pct -mapper "python mapper.py" -combiner "python combiner.py" -reducer "python reducer.py" > phase3a_mapreduce\hadoop_25pct.log 2>&1
+echo Exit code: %ERRORLEVEL%
+
+REM Confirm job success and inspect key counters.
+findstr /C:"completed successfully" phase3a_mapreduce\hadoop_25pct.log
+findstr /C:"Map output records" /C:"Reduce output records" phase3a_mapreduce\hadoop_25pct.log
+
+REM Download the output using an absolute local path; a relative path is treated as HDFS.
+hdfs dfs -get -f /user/bda_project/output/complaint_counts_25pct/part-00000 "E:\Big_Data_project\phase3a_mapreduce\hadoop_25pct_result.tsv"
+
+REM Verify reducer groups and that their counts sum to the 25% input record count.
+python -c "from pathlib import Path; r=[x.rstrip().split('\t') for x in Path(r'E:\Big_Data_project\phase3a_mapreduce\hadoop_25pct_result.tsv').open(encoding='utf-8')]; print('Groups:',len(r)); print('Total complaints:',sum(int(x[2]) for x in r))"
+```
+
+The job emitted 90,296 map records and 100 groups; the sum of reducer counts was 90,296.
+
+## 7. Run the 50% sample and save its log and result
+
+```cmd
+REM Run Hadoop Streaming on the 50% sample and save all console output in its log.
+cd /d E:\Big_Data_project
+set HADOOP_USER_NAME=Mariam
+hadoop jar C:\hadoop\share\hadoop\tools\lib\hadoop-streaming-3.3.6.jar -files "phase3a_mapreduce/mapper.py,phase3a_mapreduce/combiner.py,phase3a_mapreduce/reducer.py" -input /user/bda_project/processed/nyc311_50pct.csv -output /user/bda_project/output/complaint_counts_50pct -mapper "python mapper.py" -combiner "python combiner.py" -reducer "python reducer.py" > phase3a_mapreduce\hadoop_50pct.log 2>&1
+echo Exit code: %ERRORLEVEL%
+
+REM Confirm job success and inspect key counters.
+findstr /C:"completed successfully" phase3a_mapreduce\hadoop_50pct.log
+findstr /C:"Map output records" /C:"Reduce output records" phase3a_mapreduce\hadoop_50pct.log
+
+REM Download the output using an absolute local path.
+hdfs dfs -get -f /user/bda_project/output/complaint_counts_50pct/part-00000 "E:\Big_Data_project\phase3a_mapreduce\hadoop_50pct_result.tsv"
+
+REM Verify reducer groups and that their counts sum to the 50% input record count.
+python -c "from pathlib import Path; r=[x.rstrip().split('\t') for x in Path(r'E:\Big_Data_project\phase3a_mapreduce\hadoop_50pct_result.tsv').open(encoding='utf-8')]; print('Groups:',len(r)); print('Total complaints:',sum(int(x[2]) for x in r))"
+```
+
+The job emitted 180,591 map records and 101 groups; the sum of reducer counts was 180,591.
+
+## 8. Stop Hadoop when finished
+
+```cmd
+REM Move to Hadoop's scripts directory.
+cd /d C:\hadoop\sbin
+REM Stop YARN first so no job containers remain active.
+stop-yarn.cmd
+REM Then stop the HDFS daemons.
+stop-dfs.cmd
+REM Confirm the Hadoop daemons have exited.
+jps
+```
+
+HDFS files remain stored after the daemons stop. Expected `jps` output is only `Jps`.
+
+## Troubleshooting notes from this run
+
+- The initial unquoted `-files` list was parsed as extra command-line arguments; quote the whole comma-separated list.
+- A YARN attempt stayed `ACCEPTED` at 0% because the NodeManager marked its local and log volumes unhealthy. Moving those directories to `E:` restored a `RUNNING` node.
+- A Windows container path containing the Hadoop username `Mariam Mohammad` failed at the space. The session-only `HADOOP_USER_NAME=Mariam` alias removed that space for job submission; unset it for HDFS uploads because the alias did not own `/user/bda_project/processed`.
+- The YARN container initially could not find `HADOOP_HOME`; adding `HADOOP_HOME` and `PATH` to `yarn.nodemanager.env-whitelist` fixed task startup.
+- `hdfs dfs -get` treated a relative Windows destination as an HDFS path. Use an absolute local path such as `E:\Big_Data_project\phase3a_mapreduce\hadoop_25pct_result.tsv`.
