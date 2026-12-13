@@ -82,3 +82,77 @@ df = spark.read.csv("hdfs://localhost:9000/user/bda_project/raw/311_Service_Requ
 - **Cleaning & Leakage Prevention:** Dropped remaining nulls/`NaN`s (<0.35% of rows) and excluded post-outcome columns (`Closed Date`, `closing_time_hours`).
 - **Feature Engineering:** Backward-looking rolling workload congestion (`borough_vol_1h`, `borough_vol_3h`, `zip_vol_3h`), cyclical time encodings (`hour_sin/cos`, `month_sin/cos`), and 5-fold Out-of-Fold smoothed Target & Frequency Encoding for `Incident Zip`, `Descriptor`, and `Complaint Type`.
 - **Models & Evaluation:** Compared `LogisticRegression`, `RandomForestClassifier`, and `GBTClassifier` (`maxIter=80–100`, `stepSize=0.05`) using `ROC-AUC`, `PR-AUC`, `Class-1 F1`, `Recall`, `Balanced Accuracy`, validation-driven threshold tuning, and a temporal split check (Jan–Oct → Nov–Dec).
+
+
+## 8. Phase 3: Distributed Processing & Performance Evaluation
+
+**Task (same for every method):** count complaints per **(Borough, Complaint Type)** on the cleaned dataset (361,181 data lines, 69.1 MB CSV, 101 result groups). Rows with an empty Borough or Complaint Type are dropped by every method.
+
+**Code:**
+- `phase3a_mapreduce/` : Hadoop Streaming job (`mapper.py`, `combiner.py`, `reducer.py`), its terminal log and its output.
+- `notebooks/phase3b_performance_comparison.ipynb` : Pandas, PySpark RDD and PySpark DataFrame versions, correctness check, timing and charts (Phase 3B).
+- `results/` : everything the Phase 3B notebook produces (see below).
+
+### 8.1 Phase 3A: Hadoop MapReduce (Hadoop Streaming + Python)
+
+- **Mapper** reads the CSV line by line, skips the header, and emits `(Borough, Complaint Type) → 1`.
+- **Combiner** sums the counts locally on each map task before the shuffle.
+- **Reducer** sums the counts for each key and writes `Borough<TAB>Complaint Type<TAB>count`.
+- **Input:** `/user/bda_project/processed/nyc311_clean.csv` on HDFS. **Output:** `/user/bda_project/output/complaint_counts_run4`.
+
+```bash
+hadoop jar C:\hadoop\share\hadoop\tools\lib\hadoop-streaming-3.3.6.jar ^
+  -files "phase3a_mapreduce/mapper.py,phase3a_mapreduce/combiner.py,phase3a_mapreduce/reducer.py" ^
+  -input /user/bda_project/processed/nyc311_clean.csv ^
+  -output /user/bda_project/output/complaint_counts_run4 ^
+  -mapper "python mapper.py" -combiner "python combiner.py" -reducer "python reducer.py"
+```
+
+**Job result (from the log):** 2 map tasks, 1 reduce task, wall-clock **45.77 s**. The Combiner reduced 361,181 map-output records to 202 before the shuffle (6,367 bytes shuffled); 101 groups written.
+
+### 8.2 Phase 3B: Performance Comparison & Scalability
+
+**Methods:** Pandas, Hadoop MapReduce, PySpark RDD (`sc.textFile` → `flatMap` → `reduceByKey`), PySpark DataFrame (`read.csv` → `filter` → `groupBy().count()`).
+
+**Method.**
+- Inputs of 25%, 50% and 100% of the data, built by nested systematic sampling of the file lines (every 4th, every 2nd, all lines).
+- Every timing includes reading the file. Pandas and Spark: 1 warm-up run, then the median of 3 runs. MapReduce: wall-clock of the job from its log.
+- Correctness: every method is compared with the MapReduce output at 100%, and with Pandas at 25%/50% (no MapReduce run at those sizes).
+
+**Correctness:** at 100%, Pandas, RDDs and DataFrames all match the MapReduce output exactly (101 groups, 361,181 records, 0 mismatches).
+
+**Execution time (seconds, median of 3):**
+
+| Size | Records | Pandas | Hadoop MapReduce | PySpark RDD | PySpark DataFrame |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| 25% | 90,296 | **0.21** | n/a | 4.52 | 0.62 |
+| 50% | 180,591 | **0.43** | n/a | 4.48 | 0.55 |
+| 100% | 361,181 | 0.86 | 45.77 | 4.98 | **0.70** |
+
+![Performance comparison](results/performance_comparison.png)
+
+**Key findings:**
+- **MapReduce is the slowest (45.77 s)** because of fixed cost, not computation: ~15 s before the map tasks start, a Python process per task and intermediate files. The job's CPU time was only 8.7 s.
+- **DataFrames are 7.1× faster than RDDs** at 100% (Catalyst optimizer, native JVM CSV parsing, partial aggregation; the RDD version parses every line in Python).
+- **Pandas is fastest at 25% and 50%**, but its time grows linearly (×4.10 for 4× data), while DataFrames are almost flat (×1.13) and overtake it at 100%.
+- The 69 MB dataset is still dominated by start-up overhead, so Spark's advantage on much larger data was not measured.
+
+**Limitations:** small dataset; MapReduce was run once and only on 100% (its time includes YARN start-up, the others are timed inside the notebook); single machine (Spark `local[*]`); 25% and 50% are systematic samples (the 25% sample has 100 groups instead of 101).
+
+### 8.3 Outputs of Phase 3B (`results/`)
+
+| File | Content |
+| :--- | :--- |
+| `comparison_table.csv` | Final timing table |
+| `benchmark_raw.csv` | Median / min / max per method and size |
+| `correctness_check.csv` | Correctness check for every method and size |
+| `performance_comparison.png` | Bar chart and scalability line chart |
+| `phase3b_run.log` | Summary log of the run |
+| `hadoop_logs/` | MapReduce log and output used for the comparison |
+
+### 8.4 How to run Phase 3B
+
+- Python 3.10, `pyspark==3.5.1`, `pandas`, `pyarrow`, `matplotlib`. PySpark 3.5.1 works with Java 8 (Java 17 is needed for PySpark 4.x).
+- On Windows, `JAVA_HOME` must be the Java folder itself (for example `C:\JAVA\jdk-1.8`, without `\bin`).
+- Open the repository folder in VS Code, set the paths in the first (Config) cell, and run all cells in order. The `results/` folder is created automatically.
+- Sample files are written to `data/samples/` (add it to `.gitignore`).
