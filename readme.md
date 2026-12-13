@@ -74,6 +74,33 @@ When running on the main Hadoop node, switch the path to HDFS:
 ```python
 df = spark.read.csv("hdfs://localhost:9000/user/bda_project/raw/311_Service_Requests_from_2010_to_Present.csv", header=True, inferSchema=True)
 ```
+
+### Phase 3A: Hadoop Streaming MapReduce
+
+The Hadoop Streaming job counts cleaned NYC 311 requests by `(Borough, Complaint Type)`. The Python mapper reads the CSV line by line, skips the header and rows with an empty key field, and emits a count of `1`. The combiner performs local partial sums before shuffle; the reducer sums each composite key and writes tab-separated `Borough`, `Complaint Type`, and `count` columns.
+
+The same mapper, combiner, and reducer were run on the full cleaned CSV and the nested 25% and 50% samples. All jobs completed successfully. The sum of output counts matches the number of data records in each input.
+
+| Input | Map output records | Reduce output groups | Sum of output counts |
+|---|---:|---:|---:|
+| 25% (`nyc311_25pct.csv`) | 90,296 | 100 | 90,296 |
+| 50% (`nyc311_50pct.csv`) | 180,591 | 101 | 180,591 |
+| Full (`nyc311_clean.csv`) | 361,181 | 101 | 361,181 |
+
+The 25% sample contains 100 groups while the larger inputs contain 101; this is expected for a sample because one borough/complaint-type combination is absent from that subset. In the full-data run, the combiner reduced 361,181 map records to 202 intermediate records before the reducer.
+
+The execution copy contained 361,181 data rows. The Phase 2 summary elsewhere in the project README lists 361,180 rows, so reconcile this one-row difference before final submission.
+
+Files in this directory:
+
+- `mapper.py`, `combiner.py`, `reducer.py`: Hadoop Streaming scripts.
+- `hadoop_streaming_run4.log`, `hadoop_25pct.log`, `hadoop_50pct.log`: successful Hadoop job logs.
+- `hadoop_result.tsv`, `hadoop_25pct_result.tsv`, `hadoop_50pct_result.tsv`: downloaded reducer outputs.
+- `local_result.tsv`: local pipeline output used to check the full-data Hadoop result.
+- `windows_commands.md`: Windows CMD setup, upload, execution, and retrieval commands.
+
+The full-data Hadoop output was compared with the local result: both contain 101 groups and total 361,181 requests, with no differences. Phase 3B uses the same analytical task for the Pandas and PySpark comparisons.
+
 ## 7. Phase 4: Machine Learning (PySpark MLlib)
 
 **Notebook:** `notebooks/04_ml_delay_prediction.ipynb`
