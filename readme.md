@@ -75,7 +75,7 @@ When running on the main Hadoop node, switch the path to HDFS:
 df = spark.read.csv("hdfs://localhost:9000/user/bda_project/raw/311_Service_Requests_from_2010_to_Present.csv", header=True, inferSchema=True)
 ```
 
-### Phase 3A: Hadoop Streaming MapReduce
+## 7. Phase 3A: Hadoop Streaming MapReduce
 
 The Hadoop Streaming job counts cleaned NYC 311 requests by `(Borough, Complaint Type)`. The Python mapper reads the CSV line by line, skips the header and rows with an empty key field, and emits a count of `1`. The combiner performs local partial sums before shuffle; the reducer sums each composite key and writes tab-separated `Borough`, `Complaint Type`, and `count` columns.
 
@@ -101,7 +101,7 @@ Files in this directory:
 
 The full-data Hadoop output was compared with the local result: both contain 101 groups and total 361,181 requests, with no differences. Phase 3B uses the same analytical task for the Pandas and PySpark comparisons.
 
-## 7. Phase 4: Machine Learning (PySpark MLlib)
+## 8. Phase 4: Machine Learning (PySpark MLlib)
 
 **Notebook:** `notebooks/04_ml_delay_prediction.ipynb`
 
