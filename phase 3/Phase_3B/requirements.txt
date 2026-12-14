@@ -1,8 +1,0 @@
-# Phase 3B - Performance Comparison & Scalability
-# Python 3.10 | Java 8 (PySpark 3.5.x); PySpark 4.x would need Java 17+
-pyspark==3.5.1
-pandas
-pyarrow
-matplotlib
-jupyter
-ipykernel
