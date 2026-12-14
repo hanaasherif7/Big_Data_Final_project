@@ -1,0 +1,10 @@
+size_pct,method,reference,groups,total_count,ref_groups,ref_total,mismatches,match
+25,Pandas,MapReduce,100,90296,100,90296,0,True
+25,PySpark RDD,MapReduce,100,90296,100,90296,0,True
+25,PySpark DataFrame,MapReduce,100,90296,100,90296,0,True
+50,Pandas,MapReduce,101,180591,101,180591,0,True
+50,PySpark RDD,MapReduce,101,180591,101,180591,0,True
+50,PySpark DataFrame,MapReduce,101,180591,101,180591,0,True
+100,Pandas,MapReduce,101,361181,101,361181,0,True
+100,PySpark RDD,MapReduce,101,361181,101,361181,0,True
+100,PySpark DataFrame,MapReduce,101,361181,101,361181,0,True

@@ -1,0 +1,4 @@
+,Pandas,Hadoop MapReduce,PySpark RDD,PySpark DataFrame
+25%,0.23,44.43,3.69,0.28
+50%,0.39,40.7,3.96,0.38
+100%,0.83,45.77,4.91,0.58

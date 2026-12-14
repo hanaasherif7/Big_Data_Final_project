@@ -1,0 +1,45 @@
+Phase 3B results saved 2026-12-14 17:24:01
+
+Data lines per size: {25: 90296, 50: 180591, 100: 361181}
+Size MB: {25: 17.3, 50: 34.5, 100: 69.1}
+MapReduce wall-clock (s): {25: 44.43, 50: 40.7, 100: 45.77}
+
+BENCHMARK (median/min/max seconds)
+ size_pct  records            method  median_s  min_s  max_s
+       25    90296            Pandas      0.23   0.19   0.23
+       25    90296       PySpark RDD      3.69   3.61   4.14
+       25    90296 PySpark DataFrame      0.28   0.26   0.30
+       25    90296  Hadoop MapReduce     44.43  44.43  44.43
+       50   180591            Pandas      0.39   0.36   0.41
+       50   180591       PySpark RDD      3.96   3.91   3.98
+       50   180591 PySpark DataFrame      0.38   0.35   0.39
+       50   180591  Hadoop MapReduce     40.70  40.70  40.70
+      100   361181            Pandas      0.83   0.74   0.85
+      100   361181       PySpark RDD      4.91   4.76   5.07
+      100   361181 PySpark DataFrame      0.58   0.57   0.62
+      100   361181  Hadoop MapReduce     45.77  45.77  45.77
+
+CORRECTNESS CHECK
+ size_pct            method reference  groups  total_count  ref_groups  ref_total  mismatches  match
+       25            Pandas MapReduce     100        90296         100      90296           0   True
+       25       PySpark RDD MapReduce     100        90296         100      90296           0   True
+       25 PySpark DataFrame MapReduce     100        90296         100      90296           0   True
+       50            Pandas MapReduce     101       180591         101     180591           0   True
+       50       PySpark RDD MapReduce     101       180591         101     180591           0   True
+       50 PySpark DataFrame MapReduce     101       180591         101     180591           0   True
+      100            Pandas MapReduce     101       361181         101     361181           0   True
+      100       PySpark RDD MapReduce     101       361181         101     361181           0   True
+      100 PySpark DataFrame MapReduce     101       361181         101     361181           0   True
+
+COMPARISON TABLE (seconds)
+method  Pandas  Hadoop MapReduce  PySpark RDD  PySpark DataFrame
+25%       0.23             44.43         3.69               0.28
+50%       0.39             40.70         3.96               0.38
+100%      0.83             45.77         4.91               0.58
+
+TIME GROWTH 25% -> 100%
+method
+Pandas               3.61
+PySpark RDD          1.33
+PySpark DataFrame    2.07
+Hadoop MapReduce     1.03

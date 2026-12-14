@@ -1,0 +1,13 @@
+size_pct,records,method,median_s,min_s,max_s
+25,90296,Pandas,0.23,0.19,0.23
+25,90296,PySpark RDD,3.69,3.61,4.14
+25,90296,PySpark DataFrame,0.28,0.26,0.3
+25,90296,Hadoop MapReduce,44.43,44.43,44.43
+50,180591,Pandas,0.39,0.36,0.41
+50,180591,PySpark RDD,3.96,3.91,3.98
+50,180591,PySpark DataFrame,0.38,0.35,0.39
+50,180591,Hadoop MapReduce,40.7,40.7,40.7
+100,361181,Pandas,0.83,0.74,0.85
+100,361181,PySpark RDD,4.91,4.76,5.07
+100,361181,PySpark DataFrame,0.58,0.57,0.62
+100,361181,Hadoop MapReduce,45.77,45.77,45.77
